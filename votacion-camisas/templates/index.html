@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Elige nuestra camisa</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<main class="container">
+  <header><span class="eyebrow">VOTACIÓN DE CAMISAS</span><h1>¿Cuál es tu favorita? 👕</h1><p>Elige un diseño y confirma tu voto. Solo puedes votar una vez.</p></header>
+  {% if invalid %}<div class="notice">Este enlace no existe. Solicita uno nuevo al organizador.</div>
+  {% elif not token %}<div class="notice">Para votar necesitas tu enlace personal. Pídeselo al organizador.</div>
+  {% else %}
+  <section id="message" class="notice">Cargando diseños...</section>
+  <section id="designs" class="cards" aria-label="Diseños disponibles"></section>
+  <button id="submit" class="primary" type="button" disabled>Confirmar mi voto</button>
+  {% endif %}
+</main>
+{% if token %}
+<script>
+const token={{ token|tojson }};
+const designsEl=document.getElementById('designs'), message=document.getElementById('message'), submit=document.getElementById('submit');
+let selected=null, locked=false;
+async function load(){
+  try {
+    const res=await fetch('/api/boleta/'+encodeURIComponent(token));const data=await res.json();
+    if(!res.ok)throw Error(data.error||'No se puede abrir la votación.');
+    locked=data.voted;
+    designsEl.replaceChildren();
+    data.designs.forEach(d=>{
+      const btn=document.createElement('button');btn.type='button';btn.className='card';btn.disabled=locked;
+      btn.setAttribute('aria-pressed',String(d.id===selected));
+      const img=document.createElement('img');img.src=d.image;img.alt='Diseño '+d.name;
+      const name=document.createElement('strong');name.textContent=d.name;
+      btn.append(img,name);
+      if(d.id===data.selected)btn.classList.add('chosen');
+      btn.addEventListener('click',()=>{
+        if(locked)return;selected=d.id;
+        [...designsEl.children].forEach(c=>{c.classList.remove('chosen');c.setAttribute('aria-pressed','false')});
+        btn.classList.add('chosen');btn.setAttribute('aria-pressed','true');submit.disabled=false;
+      });
+      designsEl.append(btn);
+    });
+    if(locked){message.textContent='✅ Tu voto ya quedó registrado. ¡Gracias por participar!';submit.hidden=true;}
+    else if(!data.designs.length){message.textContent='Todavía no hay diseños disponibles.';}
+    else {message.hidden=true;}
+  }catch(e){message.textContent=e.message;}
+}
+submit.addEventListener('click',async()=>{
+  if(selected===null||locked)return;
+  const choice=designsEl.querySelector('.chosen strong')?.textContent||'esta camisa';
+  if(!confirm('¿Confirmas tu voto por "'+choice+'"? No podrás cambiarlo.'))return;
+  submit.disabled=true;
+  try {const response=await fetch('/api/votar/'+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({design_id:selected})});const data=await response.json();if(!response.ok)throw Error(data.error||'No se pudo votar.');await load();}
+  catch(e){message.hidden=false;message.textContent=e.message;await load();}
+});
+load();
+</script>
+{% endif %}
+</body></html>

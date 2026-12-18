@@ -1,0 +1,35 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administrar votación</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<main class="container"><header><span class="eyebrow">PANEL PRIVADO</span><h1>Administrar votación</h1><p>Sube las camisas, crea enlaces individuales y consulta los resultados.</p></header>
+<section class="panel"><label for="pass">Contraseña de administrador</label><input type="password" id="pass" autocomplete="current-password" placeholder="Tu contraseña"><button type="button" id="access" class="primary">Entrar / Actualizar resultados</button><p id="status" class="notice" role="status">Introduce la contraseña para empezar.</p></section>
+<div id="content" hidden>
+<section class="panel"><h2>1. Añadir camisa</h2><form id="uploadForm"><label for="name">Nombre del diseño</label><input id="name" required maxlength="100" placeholder="Ej. Camisa azul"><label for="image">Imagen JPG, PNG o WEBP (máximo 4 MB)</label><input id="image" type="file" accept="image/jpeg,image/png,image/webp" required><button class="primary">Subir camisa</button></form></section>
+<section class="panel"><h2>2. Diseños y resultados</h2><div id="results" class="cards"></div><p id="summary"></p></section>
+<section class="panel"><h2>3. Enlaces para votar</h2><p>Cada enlace permite <b>un único voto</b>. Envía uno distinto a cada persona y no publiques la lista completa.</p><label for="quantity">¿Cuántos enlaces nuevos quieres?</label><input id="quantity" type="number" min="1" max="200" value="10"><button id="generate" class="primary" type="button">Generar enlaces</button><button id="copy" type="button" class="secondary">Copiar todos los enlaces</button><label for="links">Enlaces disponibles (incluye los ya usados)</label><textarea id="links" rows="9" readonly></textarea><p id="used"></p></section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let password='';
+function report(t){$('status').textContent=t;}
+async function api(url,options={}){
+ const headers={'X-Admin-Password':password,...(options.headers||{})};
+ const res=await fetch(url,{...options,headers,cache:'no-store'});const data=await res.json();
+ if(!res.ok)throw Error(data.error||'No se pudo completar la operación.');return data;
+}
+async function refresh(){try{
+ const data=await api('/api/admin/datos');$('content').hidden=false;report('✅ Panel actualizado.');
+ $('results').replaceChildren();data.designs.forEach(d=>{
+  const card=document.createElement('div');card.className='card static';
+  const img=document.createElement('img');img.src=d.image;img.alt=d.name;
+  const title=document.createElement('strong');title.textContent=d.name;
+  const count=document.createElement('span');count.textContent=d.votes+' voto(s)';
+  card.append(img,title,count);$('results').append(card);
+ });
+ $('summary').textContent='Total: '+data.cast+' votos registrados.';
+ $('links').value=data.invites.map(i=>location.origin+'/v/'+i.token).join('\n');
+ $('used').textContent=data.cast+' enlaces usados de '+data.total+' generados.';
+ }catch(e){$('content').hidden=true;report('❌ '+e.message);}}
+$('access').addEventListener('click',()=>{password=$('pass').value;refresh()});
+$('uploadForm').addEventListener('submit',async e=>{e.preventDefault();const form=new FormData();form.append('name',$('name').value);form.append('image',$('image').files[0]);try{await api('/api/admin/disenos',{method:'POST',body:form});$('uploadForm').reset();await refresh();}catch(err){report('❌ '+err.message)}});
+$('generate').addEventListener('click',async()=>{try{const quantity=Number($('quantity').value);if(!Number.isInteger(quantity)||quantity<1||quantity>200)throw Error('Indica una cantidad entre 1 y 200.');await api('/api/admin/invitaciones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quantity})});await refresh();}catch(e){report('❌ '+e.message)}});
+$('copy').addEventListener('click',async()=>{const text=$('links').value;if(!text){report('Primero genera enlaces.');return;}try{await navigator.clipboard.writeText(text);report('✅ Enlaces copiados.');}catch(e){$('links').focus();$('links').select();report('Seleccionados. Cópialos manualmente con Ctrl+C.')}});
+</script></body></html>
